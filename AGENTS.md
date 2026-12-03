@@ -16,7 +16,7 @@ Operating manual for coding agents working in the ClockLog repository.
 
 Both halves have shipped: the MVP timer + history (phase 1) and the isolated planner (phase 2). Phase 3 — timer integration with the plan — is deliberately unbuilt. See [Scope boundaries](#scope-boundaries).
 
-Solo-maintained. Single VPS, Docker Compose, nginx reverse proxy, certbot for TLS.
+Solo-maintained. Single VPS, Docker Compose, Caddy reverse proxy (or host nginx + certbot).
 
 ### Stack
 
@@ -27,7 +27,7 @@ Solo-maintained. Single VPS, Docker Compose, nginx reverse proxy, certbot for TL
 | Frontend | Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind v4 |
 | Tests | pytest + pytest-asyncio (backend), Vitest + happy-dom (frontend) |
 | Lint/format | ruff (backend), ESLint + `tsc --noEmit` (frontend) |
-| Infra | Docker Compose, nginx, certbot |
+| Infra | Docker Compose, Caddy (or nginx + certbot) |
 | Auth | Open registration, email + password (bcrypt), verified addresses, JWT bearer tokens. Hand-rolled — **do not add an auth framework.** |
 | Email | Resend, called as a plain `httpx` POST. **No SDK** — see G-6 |
 
@@ -86,7 +86,8 @@ before touching any compose file. `.env` is gitignored — never quote it as a
 reference, it may not exist.
 
 Ports, endpoints, and the liveness probe live in `docs/operations.md` (dev:
-frontend `:3000`, API `:8000`; prod: nginx fronts `:3001` / `:8000`).
+frontend `:3000`, API `:8000`; prod: Caddy fronts `clocklog-frontend:3000` /
+`clocklog-backend:8000` on `caddy-proxy`, or host nginx fronts `:3001` / `:8000`).
 
 Postgres is **not** published to the host by default. Uncomment the `ports` block under `db` in `docker-compose.yml` if you need a direct client.
 
@@ -320,7 +321,7 @@ The two facts agents act on without opening the runbook:
 ## Security
 
 - **Multi-user auth, hand-rolled.** Passwords are bcrypt-hashed; sessions are JWT bearer tokens in the `Authorization` header. Do not add an auth framework, and do not move the token into a cookie — CORS is configured with `allow_credentials=False` precisely because the token is a header.
-- **Registration is open, and stays open.** There is no flag to close it. A private deployment is restricted at nginx, not in application code.
+- **Registration is open, and stays open.** There is no flag to close it. A private deployment is restricted at the reverse proxy (Caddy or nginx), not in application code.
 - **An unverified address cannot sign in.** `POST /auth/login` returns `403 EMAIL_NOT_VERIFIED` until the address is confirmed. Verification is a gate, not a reminder — a reset flow is only as trustworthy as the address it mails (decision G-6).
 - **A password change revokes every live session.** The JWT's `sub` is the user id and its `pwd` claim is pinned to the account's `password_changed_at`; moving that timestamp invalidates outstanding tokens. Never issue a token without the claim, and never skip the check on decode.
 - **Email-bearing tokens are stored hashed and never reused.** Verification and reset tokens live in the database as a SHA-256 digest with an expiry and a single-use marker — a leaked backup must not be a pile of working account-takeover links.
@@ -367,7 +368,7 @@ The two facts agents act on without opening the runbook:
 
 **Shipped (phase 2):** the weekly planner as an **isolated dated calendar** — week list, day timeline, entry editor with `repeat_weekly`, planner-only empty states. Zero timer coupling.
 
-**Shipped (G-6):** open registration — multi-user sign-up with verified email addresses and password recovery, replacing the single-account model. Decided in [ADR-006](docs/decisions/006-open-registration.md). Registration is open unconditionally; a private deployment is restricted at nginx, not in application code.
+**Shipped (G-6):** open registration — multi-user sign-up with verified email addresses and password recovery, replacing the single-account model. Decided in [ADR-006](docs/decisions/006-open-registration.md). Registration is open unconditionally; a private deployment is restricted at the reverse proxy (Caddy or nginx), not in application code.
 
 **Shipped (guest timer):** `/guest`, linked from sign-in as "Continue as guest", runs SCR-11 with no account — default settings, no label sheet, no shell, and **nothing recorded**: a guest has no history to record into, so invariant 9 has no account to apply to. Its clock lives under its own `clocklog_guest_*` keys, so a signed-in block is never finished there and a guest's block never follows the next sign-in.
 
