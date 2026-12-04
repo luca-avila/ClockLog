@@ -93,8 +93,8 @@ async def test_successful_login_still_counts_toward_limit(client, mail_outbox):
 
 
 async def test_spoofed_xff_prefix_cannot_rotate_the_bucket(client, login_payload):
-    # nginx appends the socket peer, so the first entries are attacker
-    # controlled; only the last one is real.
+    # A proxy with trusted_proxies appends the socket peer, so earlier entries
+    # are attacker-controlled; only the last one is real.
     for i in range(10):
         await client.post(
             "/auth/login",
@@ -114,13 +114,73 @@ async def test_client_ip_takes_the_last_hop():
 
     from app.core.ratelimit import client_ip
 
-    def req(xff):
-        headers = [(b"x-forwarded-for", xff.encode())] if xff else []
-        return Request({"type": "http", "headers": headers, "client": ("127.0.0.1", 1234)})
+    def req(xff, client=("127.0.0.1", 1234)):
+        headers = [(b"x-forwarded-for", xff.encode())] if xff is not None else []
+        scope = {"type": "http", "headers": headers}
+        if client is not None:
+            scope["client"] = client
+        return Request(scope)
 
     assert client_ip(req("9.9.9.9, 1.1.1.1")) == "1.1.1.1"
     assert client_ip(req(" 5.5.5.5 ")) == "5.5.5.5"
+    assert client_ip(req("203.0.113.10")) == "203.0.113.10"
+    assert client_ip(req("1.1.1.1, ")) == "1.1.1.1"
+    assert client_ip(req("   ")) == "127.0.0.1"
+    assert client_ip(req(",")) == "127.0.0.1"
+    assert client_ip(req(", , ")) == "127.0.0.1"
     assert client_ip(req(None)) == "127.0.0.1"
+    assert client_ip(req("   ", client=None)) == "unknown"
+
+
+async def test_caddy_single_ip_and_trailing_comma_xff_rate_limiting(client, login_payload):
+    # Caddy overwrites X-Forwarded-For with a single client IP by default.
+    for _ in range(10):
+        res = await client.post(
+            "/auth/login",
+            json=login_payload,
+            headers={"X-Forwarded-For": "203.0.113.10"},
+        )
+        assert res.status_code == 401
+
+    blocked = await client.post(
+        "/auth/login",
+        json=login_payload,
+        headers={"X-Forwarded-For": "203.0.113.10"},
+    )
+    assert blocked.status_code == 429
+
+    other = await client.post(
+        "/auth/login",
+        json=login_payload,
+        headers={"X-Forwarded-For": "203.0.113.11"},
+    )
+    assert other.status_code == 401
+
+    # A trailing comma resolves to the last non-empty segment, sharing the bucket
+    # with the canonical IP rather than falling into an empty-string bucket.
+    for _ in range(10):
+        res = await client.post(
+            "/auth/login",
+            json=login_payload,
+            headers={"X-Forwarded-For": "198.51.100.2, "},
+        )
+        assert res.status_code == 401
+
+    blocked_trailing = await client.post(
+        "/auth/login",
+        json=login_payload,
+        headers={"X-Forwarded-For": "198.51.100.2"},
+    )
+    assert blocked_trailing.status_code == 429
+
+    # Whitespace-only X-Forwarded-For must fall back to socket host (127.0.0.1 in
+    # ASGI test client), not share an empty "" bucket with trailing-comma inputs.
+    fallback_res = await client.post(
+        "/auth/login",
+        json=login_payload,
+        headers={"X-Forwarded-For": "   "},
+    )
+    assert fallback_res.status_code == 401
 
 
 async def test_email_window_shares_one_budget_across_address_case(client):

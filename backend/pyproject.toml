@@ -3,7 +3,8 @@ name = "clocklog-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi[standard]>=0.115",
+    # Capped below 0.142 (which pulls native OpenTelemetry and broke with opentelemetry-api 1.46).
+    "fastapi[standard]>=0.115,<0.142",
     "sqlalchemy[asyncio]>=2.0",
     "asyncpg>=0.30",
     "alembic>=1.14",

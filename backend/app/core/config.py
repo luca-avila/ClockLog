@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     login_rate_limit: int = 10
     login_rate_window_seconds: float = 60
     # Comma-separated origins allowed to call the API. Dev is the Next
-    # default port; prod sets this to the nginx-served origin.
+    # default port; prod sets this to the reverse-proxy-served origin.
     cors_origins: str = "http://localhost:3000"
     # Tests DELETE from every table — this must never be the dev DB. The
     # conftest enforces the *_test suffix; deriving the default keeps the

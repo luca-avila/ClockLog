@@ -12,7 +12,7 @@ ClockLog is two loosely coupled tools that share a vocabulary but not a codepath
 Either half can be deleted without breaking the other. That is enforced by tests, not
 convention — see [docs/architecture.md](docs/architecture.md).
 
-Runs on a single VPS: Docker Compose, nginx, certbot. AGPL-3.0.
+Runs on a single VPS: Docker Compose and Caddy. AGPL-3.0.
 
 ---
 
@@ -44,8 +44,8 @@ The base `docker-compose.yml` is prod-safe and requires its variables via
 The auto-loaded `docker-compose.override.yml` then pins the runtime values dev
 actually uses (including an empty `RESEND_API_KEY`). Production fills every `.env`
 value — real Resend key included — and deploys with
-`docker compose -f docker-compose.yml up -d --build`; an explicit `-f` never loads
-the dev override.
+`docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d --build`; an
+explicit `-f` never loads the dev override.
 
 | URL | What |
 | --- | --- |
@@ -65,7 +65,8 @@ verified before its account can sign in, and a forgotten password is recovered b
 deliberately left unconfigured in development.
 
 There is no switch to close registration. If you are hosting this for yourself alone,
-restrict it at nginx; the application does not carry an instance-policy flag. See
+restrict it at the reverse proxy (Caddy); the application does not carry an
+instance-policy flag. See
 [docs/operations.md](docs/operations.md#first-run) and
 [docs/decisions/006-open-registration.md](docs/decisions/006-open-registration.md).
 

@@ -1,0 +1,58 @@
+# ClockLog — a Pomodoro timer and weekly planner
+# Copyright (C) 2024  Luca
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# Central Caddyfile for the VPS reverse proxy (see docs/operations.md).
+#
+# Caddy terminates TLS automatically via Let's Encrypt and routes requests over
+# the shared external `caddy-proxy` Docker network to each project's explicit
+# network alias.
+#
+# ClockLog .env values for this single-origin layout:
+#   APP_BASE_URL=https://clocklog.net
+#   CORS_ORIGINS=https://clocklog.net
+#   NEXT_PUBLIC_API_URL=https://clocklog.net/api
+
+# Redirect www to the apex domain so the app stays on one origin.
+www.clocklog.net {
+	redir https://clocklog.net{uri} permanent
+}
+
+clocklog.net {
+	# Backend: `handle_path` strips the `/api` prefix before proxying, so
+	# `/api/auth/register` reaches FastAPI as `/auth/register` (routers mount
+	# at the app root). Caddy overwrites X-Forwarded-For with the socket peer IP
+	# by default; see `backend/app/core/ratelimit.py` and `docs/operations.md`.
+	handle_path /api/* {
+		reverse_proxy clocklog-backend:8000
+	}
+
+	# Frontend (Next.js standalone server).
+	handle {
+		reverse_proxy clocklog-frontend:3000
+	}
+}
+
+# --- Multi-project VPS pattern ----------------------------------------------
+# Any other containerized app on the same VPS joins the external `caddy-proxy`
+# network with its own project-scoped alias (avoiding generic `frontend` /
+# `backend` DNS collisions) and gets a site block here:
+#
+#   other-app.example.com {
+#       reverse_proxy other-app-web:8080
+#   }
+#
+# Then reload Caddy without downtime:
+#   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
