@@ -161,11 +161,9 @@ mutually deletable. If one fails, the invariant broke: fix the code, not the tes
 
 ## Deployment
 
-In the primary multi-project VPS setup, a central containerized **Caddy** reverse proxy
-(`infra/caddy/`) handles HTTPS/TLS and routes traffic to ClockLog over an external
-Docker network (`caddy-proxy`) via the `docker-compose.caddy.yml` overlay. Host-installed
-`nginx` + `certbot` (`infra/nginx.example.conf`) remains supported as a standalone
-fallback using `docker-compose.yml` alone.
+A central containerized **Caddy** reverse proxy (`infra/caddy/`) handles HTTPS/TLS
+and routes traffic to ClockLog over an external Docker network (`caddy-proxy`) via
+the `docker-compose.caddy.yml` overlay.
 
 Prod images are built in CI, not on the VPS. Every push to `main` triggers
 `.github/workflows/publish.yml`, which compiles the prod stages and pushes them to
@@ -309,9 +307,9 @@ logs) — replace it, like `SECRET_KEY`.
 
 ### Reverse proxy (Caddy)
 
-The primary production setup fronts ClockLog (and any other projects on the same VPS)
-with a central containerized **Caddy** stack (`infra/caddy/`), connected over a shared
-external Docker network (`caddy-proxy`). Reference files live at:
+ClockLog (and any other projects on the same VPS) runs behind a central containerized
+**Caddy** stack (`infra/caddy/`), connected over a shared external Docker network
+(`caddy-proxy`). Reference files live at:
 
 - `infra/caddy/docker-compose.example.yml` — standalone `caddy:2-alpine` service
   publishing `80`, `443`, and `443/udp`, with persistent bind mounts `./caddy-data:/data`
@@ -348,47 +346,17 @@ v2 versions work and `curl -fsS http://localhost:8000/health` checks keep workin
 another VPS project ever collides on `:8000` or `:3001`, clear `ports` in a local
 override file (e.g. `ports: !reset []` on Compose ≥ 2.24.4).
 
-#### Cutover from host nginx + certbot (and rollback)
-
-1. Ensure the shared network exists (`docker network create caddy-proxy`) and validate the
-   merged config (`docker compose -f docker-compose.yml -f docker-compose.caddy.yml config`)
-   plus your `/opt/caddy/Caddyfile`.
-2. Recreate ClockLog with the Caddy overlay (loopback ports stay up, so nginx keeps
-   serving until stopped):
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d
-   ```
-3. Stop host `nginx` (do **not** uninstall it yet) to free ports `80` and `443`:
-   ```bash
-   sudo systemctl stop nginx
-   ```
-4. Start the central Caddy stack (`cd /opt/caddy && docker compose up -d`), wait for
-   automatic TLS certificate issuance, and verify `https://clocklog.net` and
-   `https://clocklog.net/api/health`. Disable host `nginx` / `certbot.timer` only after
-   confirming HTTPS works.
-5. **Rollback:** stop Caddy (`cd /opt/caddy && docker compose down`) and start host
-   `nginx` (`sudo systemctl start nginx`). `docker-compose.yml` and
-   `infra/nginx.example.conf` stay untouched for instant fallback.
-
 #### `X-Forwarded-For` and client IPs
 
 `client_ip()` in `backend/app/core/ratelimit.py` takes the **last non-empty** entry of
-`X-Forwarded-For` (falling back to `request.client.host` if missing or blank):
-
-- **Caddy** overwrites `X-Forwarded-For` with the socket peer IP by default, and appends
-  only when `trusted_proxies` is explicitly configured.
-- **nginx** appends the socket peer via `$proxy_add_x_forwarded_for`, so earlier entries
-  are client-controlled and rotating them must not buy a fresh rate-limit bucket.
+`X-Forwarded-For` (falling back to `request.client.host` if missing or blank). Caddy
+overwrites `X-Forwarded-For` with the socket peer IP by default, and appends only when
+`trusted_proxies` is explicitly configured — so earlier entries cannot be spoofed to
+rotate rate-limit buckets.
 
 If an extra proxy or CDN (e.g. Cloudflare) is ever placed in front of Caddy, configure
 Caddy's `trusted_proxies` (or overwrite at the edge) so rate limits see real client
 IPs rather than the upstream proxy IP.
-
-#### Host nginx fallback
-
-A worked host-nginx example still lives at `infra/nginx.example.conf` (fronting
-`127.0.0.1:3001` for `/` and `127.0.0.1:8000` for `/api/`, deployed with
-`docker-compose.yml` alone).
 
 ---
 
@@ -487,8 +455,7 @@ Liveness: `curl -fsS http://localhost:8000/health`.
 - **Disk:** `docker system prune` after repeated rebuilds; the `backups` volume is
   self-rotating.
 - **Logs:** capped at 10 MB × 3 per service by the compose file's logging block.
-- **Certificates:** managed automatically by Caddy inside `./caddy-data` (or, on the
-  host-nginx fallback, by certbot — verify with `certbot renew --dry-run`).
+- **Certificates:** managed automatically by Caddy inside `./caddy-data`.
 - **Disk growth is now other people's data.** Accounts are unmetered by decision (G-6),
   so blocks and entries accumulate at a rate you do not control. Watch the volume rather
   than assume it; the same goes for the `backups` volume, whose dumps now contain

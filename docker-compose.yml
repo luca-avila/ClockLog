@@ -31,7 +31,7 @@ services:
     image: ghcr.io/luca-avila/clocklog-backend:${TAG:-latest}
     command: sh -c "alembic upgrade head && fastapi run app/main.py --host 0.0.0.0 --port 8000"
     ports:
-      # Loopback only: nginx on the host fronts both services.
+      # Loopback only: local dev and health checks (prod routes via Caddy on caddy-proxy).
       - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL required in .env}

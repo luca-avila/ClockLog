@@ -106,13 +106,12 @@ def reset() -> None:
 
 
 def client_ip(request) -> str:
-    """Behind a reverse proxy the socket IP is the proxy; trust X-Forwarded-For.
+    """Behind Caddy the socket IP is the proxy; trust X-Forwarded-For.
 
     Caddy overwrites X-Forwarded-For with the socket peer IP by default (and
-    appends only when trusted_proxies is configured), while nginx
-    ($proxy_add_x_forwarded_for) appends to whatever the client sent. In both
-    cases only the last non-empty entry is proxy-vouched — earlier entries may
-    be attacker-controlled and rotating them must not buy a fresh rate-limit
+    appends only when trusted_proxies is configured), so only the last
+    non-empty entry is proxy-vouched — earlier entries may be
+    attacker-controlled and rotating them must not buy a fresh rate-limit
     bucket.
     """
     forwarded = request.headers.get("x-forwarded-for")

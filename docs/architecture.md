@@ -20,11 +20,10 @@ FastAPI (uvicorn, async)  ──────────────►  Postgre
 ```
 
 Everything is a single VPS running Docker Compose: `backend`, `db`, `frontend`, and a
-`backup` sidecar. In the primary multi-project setup, a central containerized Caddy
-reverse proxy routes `/` and `/api` over the shared `caddy-proxy` Docker network
-(`docker-compose.caddy.yml`, aliases `clocklog-frontend` and `clocklog-backend`),
-while `db` and `backup` stay on `default` only. Host `nginx` + `certbot` fronting the
-`127.0.0.1` bindings remains supported as a fallback.
+`backup` sidecar. A central containerized Caddy reverse proxy routes `/` and `/api` over
+the shared `caddy-proxy` Docker network (`docker-compose.caddy.yml`, aliases
+`clocklog-frontend` and `clocklog-backend`), while `db` and `backup` stay on `default`
+only.
 
 Registration is open (decision G-6): anyone may sign up, and an unverified
 address cannot sign in. There is no admin path, no cross-user access, and no
@@ -334,9 +333,8 @@ render a time the user never entered. Overlapping entries get side-by-side lanes
 Rate limiting (`core/ratelimit.py`) is an in-memory sliding window keyed by
 `path:client_ip`, applied to every `/auth` endpoint. Keyed per endpoint so register
 attempts cannot lock out login; the last non-empty `X-Forwarded-For` entry is taken as
-the client IP — Caddy overwrites it with the peer IP by default (or appends with
-`trusted_proxies`), while nginx appends the socket peer, so earlier entries are
-client-controlled. In-memory
+the client IP — Caddy overwrites it with the peer IP by default (or appends when
+`trusted_proxies` is configured), so earlier entries are never trusted. In-memory
 by design — one VPS, one process; Redis would be a dependency for no benefit. The three
 endpoints that send mail (`register`, `resend-verification`,
 `forgot-password`) carry a second, tighter key on the **email address**, because an
@@ -416,7 +414,7 @@ framework, and no dependency added without asking.
 Multi-user does not mean multi-tenant features: no sharing, no teams, no visibility of
 one account from another, no admin surface, and no per-user quotas (an accepted risk,
 decision G-6). There is no instance switch to close registration either — a private
-deployment is fenced at the reverse proxy (Caddy or nginx), not with a flag in application code.
+deployment is fenced at the reverse proxy (Caddy), not with a flag in application code.
 
 Phase 3 (timer↔plan integration) requires renegotiating invariants 12 and 13 **in
 writing, up front** — not one feature at a time.

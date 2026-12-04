@@ -93,8 +93,8 @@ async def test_successful_login_still_counts_toward_limit(client, mail_outbox):
 
 
 async def test_spoofed_xff_prefix_cannot_rotate_the_bucket(client, login_payload):
-    # nginx appends the socket peer, so the first entries are attacker
-    # controlled; only the last one is real.
+    # A proxy with trusted_proxies appends the socket peer, so earlier entries
+    # are attacker-controlled; only the last one is real.
     for i in range(10):
         await client.post(
             "/auth/login",
